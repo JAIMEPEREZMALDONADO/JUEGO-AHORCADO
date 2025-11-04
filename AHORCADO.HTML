@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ahorcado - Informatica (ESO)</title>
+  <style>
+    /* ---------- Reset y base ---------- */
+    * { box-sizing: border-box; }
+    html,body { height:100%; margin:0; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; background: linear-gradient(180deg,#f6fbff,#e8f7ff); color:#073b4c; }
+    .container { max-width:1000px; margin:20px auto; padding:16px; display:grid; grid-template-columns: 1fr 360px; gap:20px; align-items:start; }
+
+    /* ---------- Cabecera ---------- */
+    header { grid-column: 1 / -1; display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:6px; }
+    h1 { font-size:1.4rem; margin:0; color:#0b6b81; }
+    .subtitle { font-size:0.95rem; color:#056676; opacity:0.9; }
+
+    /* ---------- Panel principal izquierdo (juego) ---------- */
+    .game { background: white; border-radius:16px; padding:16px; box-shadow: 0 6px 18px rgba(3, 59, 76, 0.08); }
+    .word-display { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin:10px 0 16px; }
+    .letter-slot { min-width:30px; height:46px; border-radius:8px; background:#f0fbff; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:1.25rem; color:#064a5b; box-shadow: inset 0 -2px 0 rgba(0,0,0,0.03); padding:6px; }
+    .info-row { display:flex; gap:12px; align-items:center; justify-content:center; margin-bottom:12px; flex-wrap:wrap; }
+    .badge { padding:6px 10px; border-radius:999px; background:#e6f7fb; color:#047b8f; font-weight:600; font-size:0.95rem; }
+
+    /* ---------- Teclado de letras ---------- */
+    .keyboard { display:grid; grid-template-columns: repeat(13, 1fr); gap:8px; margin-top:10px; }
+    .key { background:#dff6f9; border:0; padding:10px 8px; border-radius:8px; font-weight:700; cursor:pointer; user-select:none; box-shadow:0 4px 8px rgba(3,59,76,0.06); }
+    .key:active { transform:translateY(1px); }
+    .key.used { background:#e6edf0; color:#7a9aa0; cursor:default; box-shadow:none; }
+    .key.wrong { background:#ffdede; color:#8b1f1f; }
+    .actions { display:flex; gap:8px; justify-content:center; margin-top:12px; flex-wrap:wrap; }
+    .btn { background:#06a6c4; color:white; border:0; padding:8px 12px; border-radius:10px; cursor:pointer; font-weight:700; box-shadow: 0 6px 12px rgba(6,166,196,0.12); }
+    .btn.secondary { background:#f0f7fb; color:#047b8f; border:1px solid #dff2f6; }
+
+    /* ---------- Panel derecho (canvas + definicion) ---------- */
+    .side { background:white; border-radius:16px; padding:16px; box-shadow: 0 6px 18px rgba(3, 59, 76, 0.06); display:flex; flex-direction:column; gap:12px; align-items:stretch; }
+    canvas { background:#fbffff; border-radius:8px; width:100%; height:260px; display:block; }
+    .status { font-weight:700; text-align:center; font-size:1.05rem; padding:8px; border-radius:8px; }
+    .status.win { background:linear-gradient(90deg,#e6ffef,#d9fff1); color:#08664c; }
+    .status.lose { background:linear-gradient(90deg,#fff0f0,#ffecec); color:#8a1f1f; }
+    .definition { background:#f6fcff; padding:10px; border-radius:8px; color:#064a5b; min-height:72px; display:flex; align-items:center; font-size:0.98rem; }
+
+    /* ---------- Responsive ---------- */
+    @media (max-width:980px) {
+      .container { grid-template-columns: 1fr; padding:12px; }
+      .side { order: -1; }
+      canvas { height:200px; }
+      .keyboard { grid-template-columns: repeat(8,1fr); }
+    }
+    @media (max-width:520px) {
+      .keyboard { grid-template-columns: repeat(7,1fr); gap:6px; }
+      .letter-slot { min-width:26px; height:40px; font-size:1.05rem; }
+      .btn { padding:8px 10px; font-size:0.95rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Ahorcado — Informatica (ESO)</h1>
+	<div class="subtitle">Palabras relacionadas con la informática — nivel 12-14 años</div>
+
+      </div>
+      <div style="text-align:right;">
+        <div style="font-weight:700;color:#0b6b81;">Proyecto educativo</div>
+        <div style="font-size:0.85rem;color:#056676;opacity:0.9;">HTML • CSS • JavaScript — sin frameworks</div>
+      </div>
+    </header>
+
+    <!-- ---------- Panel izquierdo: juego y teclado ---------- -->
+    <section class="game" id="game">
+      <div class="info-row">
+        <div class="badge" id="attemptsBadge">Intentos: 6</div>
+        <div class="badge" id="usedLettersBadge">Letras usadas: —</div>
+      </div>
+
+      <!-- Display de la palabra: guiones y letras -->
+      <div class="word-display" id="wordDisplay" aria-live="polite"></div>
+
+      <!-- Teclado de letras -->
+      <div class="keyboard" id="keyboard" aria-label="Teclado de letras"></div>
+
+      <!-- Botones -->
+      <div class="actions">
+        <button class="btn" id="newGameBtn" title="Iniciar nueva partida">Jugar de nuevo</button>
+        <button class="btn secondary" id="hintBtn" title="Mostrar una pista (consumo opcional: resta intento)">Pista</button>
+      </div>
+
+      <!-- Mensaje largo (accesibilidad) -->
+      <div id="message" style="text-align:center;margin-top:12px;color:#065a6a;font-weight:700;"></div>
+    </section>
+
+    <!-- ---------- Panel derecho: canvas y definicion ---------- -->
+    <aside class="side">
+      <canvas id="hangCanvas" width="360" height="260" role="img" aria-label="Dibujo del ahorcado"></canvas>
+
+      <div id="statusBox" class="status" style="display:block;text-align:center;">
+        Partida en curso
+      </div>
+
+      <div class="definition" id="definitionBox">
+        Bienvenido/a! Adivina la palabra letra a letra. Al ganar veras una definicion o curiosidad sobre la palabra.
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    /***************************************************************************
+     * AHORCADO - LOGICA DEL JUEGO
+     * Comentarios incluidos para que los alumnos entiendan las partes clave.
+     ***************************************************************************/
+
+    // ---------- Lista de 100 palabras (sin tildes) ----------
+    // Nota: no usar tildes para evitar errores de coincidencia de letras.
+    const palabras = [
+      "teclado","raton","pantalla","ordenador","microbit","programa","codigo","variable","bucle","funcion",
+      "internet","navegador","pagina","web","enlace","archivo","carpeta","sistema","robot","sensor",
+      "red","servidor","cliente","base","datos","bit","byte","pixel","icono","fondo","menu",
+      "monitor","impresora","altavoz","puerto","cable","conexion","wifi","bluetooth","energia","bateria",
+      "software","hardware","placa","circuito","logica","algoritmo","control","boton","evento","entrada",
+      "salida","memoria","disco","nube","login","usuario","clave","cuenta","juego","app",
+      "descargar","instalar","actualizar","virus","seguridad","firewall","ventana","cursor","pantalla","clic",
+      "drag","soltar","microfono","camara","zoom","audio","video","chat","mensaje","redsocial","foro",
+      "buscador","google","script","html","css","javascript","python","scratch","condicion","operador",
+      "numero","texto","consola","bloque","sensor","motor","proyecto","avatar","nivel","punto"
+    ];
+
+    // ---------- Definiciones educativas (solo algunas palabras) ----------
+    // Si una palabra no tiene definicion, se mostrara un mensaje generico.
+    const definiciones = {
+      "variable": "💡 Variable: espacio en memoria donde se guarda informacion que puede cambiar.",
+      "bucle": "💡 Bucle: instruccion que repite una accion varias veces hasta cumplirse una condicion.",
+      "funcion": "💡 Funcion: bloque de codigo que realiza una tarea concreta y puede devolver un resultado.",
+      "algoritmo": "💡 Algoritmo: conjunto de pasos ordenados para resolver un problema.",
+      "codigo": "💡 Codigo: conjunto de instrucciones que entiende un ordenador.",
+      "internet": "💡 Internet: red mundial que conecta millones de ordenadores y servicios.",
+      "robot": "💡 Robot: maquina programable capaz de realizar tareas automaticamente.",
+      "navegador": "💡 Navegador: programa que permite visitar paginas web.",
+      "archivo": "💡 Archivo: conjunto de datos guardados en un ordenador.",
+      "carpeta": "💡 Carpeta: lugar donde se organizan archivos dentro del sistema.",
+      "hardware": "💡 Hardware: las partes fisicas del ordenador, como la placa o disco.",
+      "software": "💡 Software: los programas y aplicaciones que usa el ordenador.",
+      "red": "💡 Red: conjunto de ordenadores conectados entre si para compartir informacion.",
+      "memoria": "💡 Memoria: componente que guarda informacion temporal o permanente.",
+      "pantalla": "💡 Pantalla: dispositivo que muestra la informacion visual.",
+      "teclado": "💡 Teclado: dispositivo de entrada con teclas para escribir.",
+      "raton": "💡 Raton: dispositivo apuntador para controlar el cursor.",
+      "microbit": "💡 Micro:bit: pequeña placa programable usada para aprender programacion.",
+      "python": "💡 Python: lenguaje de programacion sencillo y usado tanto en clase como en profesional.",
+      "javascript": "💡 JavaScript: lenguaje que da interactividad a las paginas web.",
+      "wifi": "💡 WiFi: tecnologia que permite conectar dispositivos a internet sin cables."
+    };
+
+    // ---------- Variables de estado ----------
+    let palabraActual = "";             // palabra elegida para la partida
+    let letrasReveladas = [];           // array booleano o char para saber que letras se han mostrado
+    let intentosMax = 6;                // numero de errores permitidos
+    let errores = 0;                    // errores cometidos en la partida
+    let letrasUsadas = new Set();       // conjunto de letras ya pulsadas
+    let juegoTerminado = false;
+
+    // ---------- Referencias DOM ----------
+    const wordDisplay = document.getElementById('wordDisplay');
+    const keyboardDiv = document.getElementById('keyboard');
+    const attemptsBadge = document.getElementById('attemptsBadge');
+    const usedLettersBadge = document.getElementById('usedLettersBadge');
+    const newGameBtn = document.getElementById('newGameBtn');
+    const hintBtn = document.getElementById('hintBtn');
+    const messageDiv = document.getElementById('message');
+    const statusBox = document.getElementById('statusBox');
+    const definitionBox = document.getElementById('definitionBox');
+
+    // Canvas para dibujar el ahorcado
+    const canvas = document.getElementById('hangCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Ajuste de DPI para canvas (mejora nitidez en pantallas HD)
+    function resizeCanvasToDisplaySize(canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const ratio = window.devicePixelRatio || 1;
+      canvas.width = Math.round(rect.width * ratio);
+      canvas.height = Math.round(rect.height * ratio);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    }
+
+    // ---------- Inicializacion de la UI ----------
+    function initKeyboard() {
+      keyboardDiv.innerHTML = "";
+      const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+      for (let ch of letters) {
+        const btn = document.createElement('button');
+        btn.className = 'key';
+        btn.textContent = ch;
+        btn.setAttribute('data-letter', ch);
+        btn.addEventListener('click', onLetterClick);
+        keyboardDiv.appendChild(btn);
+      }
+    }
+
+    // ---------- Elegir palabra aleatoria ----------
+    function elegirPalabra() {
+      // Elegir aleatoriamente de la lista
+      const idx = Math.floor(Math.random() * palabras.length);
+      return palabras[idx].toUpperCase();
+    }
+
+    // ---------- Mostrar la palabra (guiones y letras reveladas) ----------
+    function renderPalabra() {
+      wordDisplay.innerHTML = "";
+      for (let i = 0; i < palabraActual.length; i++) {
+        const ch = palabraActual[i];
+        const slot = document.createElement('div');
+        slot.className = 'letter-slot';
+        if (letrasReveladas[i]) {
+          slot.textContent = ch;
+        } else if (ch === ' ') {
+          slot.style.background = 'transparent';
+          slot.textContent = ' ';
+        } else {
+          slot.textContent = '_';
+        }
+        wordDisplay.appendChild(slot);
+      }
+    }
+
+    // ---------- Actualizar badges e info ----------
+    function updateInfo() {
+      attemptsBadge.textContent = `Intentos: ${intentosMax - errores}`;
+      usedLettersBadge.textContent = `Letras usadas: ${[...letrasUsadas].join(', ') || '—'}`;
+    }
+
+    // ---------- Lógica al pulsar letra ----------
+    function onLetterClick(e) {
+      if (juegoTerminado) return;
+      const btn = e.currentTarget;
+      const letter = btn.getAttribute('data-letter');
+      // Si ya usada, ignorar
+      if (letrasUsadas.has(letter)) return;
+      letrasUsadas.add(letter);
+
+      // Desactivar boton visualmente
+      btn.classList.add('used');
+
+      // Comprobar si la letra existe en la palabra
+      let acierto = false;
+      for (let i = 0; i < palabraActual.length; i++) {
+        if (palabraActual[i] === letter) {
+          letrasReveladas[i] = true;
+          acierto = true;
+        }
+      }
+
+      if (!acierto) {
+        // marcar boton como error
+        btn.classList.add('wrong');
+        errores++;
+        drawHangman(errores);
+      }
+
+      renderPalabra();
+      updateInfo();
+      checkEstado();
+    }
+
+    // ---------- Comprobar victoria o derrota ----------
+    function checkEstado() {
+      // Victoria si todas las posiciones (no espacios) estan reveladas
+      let ganado = true;
+      for (let i = 0; i < palabraActual.length; i++) {
+        if (palabraActual[i] !== ' ' && !letrasReveladas[i]) {
+          ganado = false; break;
+        }
+      }
+
+      if (ganado) {
+        onWin();
+      } else if (errores >= intentosMax) {
+        onLose();
+      } else {
+        statusBox.className = 'status';
+        statusBox.textContent = 'Partida en curso';
+        messageDiv.textContent = '';
+      }
+    }
+
+    // ---------- Acciones de ganar/perder ----------
+    function onWin() {
+      juegoTerminado = true;
+      statusBox.className = 'status win';
+      statusBox.textContent = '¡Ganaste! 🎉';
+      messageDiv.textContent = 'Enhorabuena — has adivinado la palabra.';
+      showDefinicion(palabraActual);
+      // resaltar teclado (desactivar)
+      Array.from(document.querySelectorAll('.key')).forEach(k => k.disabled = true);
+    }
+
+    function onLose() {
+      juegoTerminado = true;
+      statusBox.className = 'status lose';
+      statusBox.textContent = 'Has perdido ☹️';
+      messageDiv.textContent = `La palabra era: ${palabraActual}`;
+      // mostrar definicion si existe
+      showDefinicion(palabraActual, true);
+      // desactivar teclado
+      Array.from(document.querySelectorAll('.key')).forEach(k => k.disabled = true);
+      // revelar todas las letras
+      for (let i = 0; i < palabraActual.length; i++) letrasReveladas[i] = true;
+      renderPalabra();
+    }
+
+    // ---------- Mostrar definicion / curiosidad ----------
+    function showDefinicion(palabra, alPerder = false) {
+      const clave = palabra.toLowerCase();
+      if (definiciones[clave]) {
+        definitionBox.textContent = definiciones[clave];
+      } else {
+        if (alPerder) {
+          definitionBox.textContent = "💡 Buena partida. Sigue aprendiendo sobre informatica.";
+        } else {
+          definitionBox.textContent = "💡 Buena partida. Sigue aprendiendo sobre informatica.";
+        }
+      }
+    }
+
+    // ---------- Boton nueva partida ----------
+    newGameBtn.addEventListener('click', startNewGame);
+
+    // ---------- Boton pista (opcional: resta 1 intento) ----------
+    hintBtn.addEventListener('click', () => {
+      if (juegoTerminado) return;
+      // Buscar una letra no descubierta y que no se haya usado, y mostrarla
+      let indices = [];
+      for (let i = 0; i < palabraActual.length; i++) {
+        if (palabraActual[i] !== ' ' && !letrasReveladas[i]) indices.push(i);
+      }
+      if (indices.length === 0) return;
+      const rnd = indices[Math.floor(Math.random() * indices.length)];
+      const letra = palabraActual[rnd];
+      // Marcarla como usada y revelada
+      letrasUsadas.add(letra);
+      // Actualizar boton del teclado
+      const btn = document.querySelector(`.key[data-letter="${letra}"]`);
+      if (btn) {
+        btn.classList.add('used');
+        btn.disabled = true;
+      }
+      // Revelar en todas sus posiciones
+      for (let i = 0; i < palabraActual.length; i++) {
+        if (palabraActual[i] === letra) letrasReveladas[i] = true;
+      }
+      // Resta 1 intento como coste
+      errores++;
+      drawHangman(errores);
+      renderPalabra();
+      updateInfo();
+      checkEstado();
+    });
+
+    // ---------- Inicializar / reiniciar partida ----------
+    function startNewGame() {
+      // Reset estado
+      palabraActual = elegirPalabra();
+      letrasReveladas = Array.from({length: palabraActual.length}, (_,i) => palabraActual[i] === ' ');
+      errores = 0;
+      letrasUsadas = new Set();
+      juegoTerminado = false;
+      // reset UI
+      initKeyboard();
+      renderPalabra();
+      updateInfo();
+      messageDiv.textContent = '';
+      definitionBox.textContent = 'Adivina la palabra letra a letra. Al ganar veras una definicion o curiosidad.';
+      statusBox.className = 'status';
+      statusBox.textContent = 'Partida en curso';
+      // limpiar canvas y redibujar base
+      resizeCanvasToDisplaySize(canvas);
+      clearCanvas();
+      drawHangman(errores);
+      // asegurarse que botones no quedan desactivados
+      Array.from(document.querySelectorAll('.key')).forEach(k => k.disabled = false);
+    }
+
+    // ---------- Dibujo del ahorcado en canvas ----------
+    function clearCanvas() {
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      // dibujar base ligera
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#8aa6ac';
+      ctx.beginPath();
+      // base
+      ctx.moveTo(30,220);
+      ctx.lineTo(150,220);
+      ctx.stroke();
+    }
+
+    // Dibujo por pasos en funcion de errores (0..6)
+    function drawHangman(step) {
+      // pasos: 0 -> solo base, 1..6 partes: poste, travesaño, cuerda, cabeza, cuerpo, brazos, piernas
+      // adaptamos coordenadas simples
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#073b4c';
+      // limpiar y volver a dibujar base
+      clearCanvas();
+      // Poste vertical (paso 1)
+      if (step >= 1) {
+        ctx.beginPath();
+        ctx.moveTo(65,220);
+        ctx.lineTo(65,40);
+        ctx.stroke();
+      }
+      // Travesaño (paso 2)
+      if (step >= 2) {
+        ctx.beginPath();
+        ctx.moveTo(65,40);
+        ctx.lineTo(170,40);
+        ctx.stroke();
+      }
+      // Cuerda (paso 3)
+      if (step >= 3) {
+        ctx.beginPath();
+        ctx.moveTo(170,40);
+        ctx.lineTo(170,70);
+        ctx.stroke();
+      }
+      // Cabeza (paso 4)
+      if (step >= 4) {
+        ctx.beginPath();
+        ctx.arc(170,90,20,0,Math.PI*2);
+        ctx.stroke();
+      }
+      // Cuerpo (paso 5)
+      if (step >= 5) {
+        ctx.beginPath();
+        ctx.moveTo(170,110);
+        ctx.lineTo(170,160);
+        ctx.stroke();
+      }
+      // Brazos (paso 6)
+      if (step >= 6) {
+        ctx.beginPath();
+        ctx.moveTo(170,120);
+        ctx.lineTo(145,140);
+        ctx.moveTo(170,120);
+        ctx.lineTo(195,140);
+        ctx.stroke();
+      }
+      // Piernas (paso 7 - si quieres mas niveles) -> si errores > intentosMax, dibujar piernas
+      if (step >= 7) {
+        ctx.beginPath();
+        ctx.moveTo(170,160);
+        ctx.lineTo(150,190);
+        ctx.moveTo(170,160);
+        ctx.lineTo(190,190);
+        ctx.stroke();
+      }
+    }
+
+    // ---------- Al cargar la pagina ----------
+    window.addEventListener('load', () => {
+      resizeCanvasToDisplaySize(canvas);
+      initKeyboard();
+      // Comenzar primera partida automaticamente
+      startNewGame();
+    });
+
+    // Redimensionar canvas al cambiar tamaño de ventana
+    window.addEventListener('resize', () => {
+      resizeCanvasToDisplaySize(canvas);
+      drawHangman(errores);
+    });
+
+    // Accesibilidad: permitir usar teclado fisico para escribir letras
+    window.addEventListener('keydown', (e) => {
+      if (juegoTerminado) return;
+      const key = e.key.toUpperCase();
+      if (/^[A-Z]$/.test(key)) {
+        const btn = document.querySelector(`.key[data-letter="${key}"]`);
+        if (btn && !btn.disabled) btn.click();
+      } else if (e.key === 'Enter') {
+        // Enter reinicia si ya terminado
+        if (juegoTerminado) startNewGame();
+      }
+    });
+
+    // Para depuracion: exponer estado en consola (opcional)
+    window.__ahorcado = {
+      palabras, definiciones, startNewGame, elegirPalabra
+    };
+
+  </script>
+</body>
+</html>
